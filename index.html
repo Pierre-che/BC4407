@@ -20,6 +20,11 @@
    sur petit écran, « / budget » sur sa propre ligne) ; formulaire employé par
    étapes cliquables 1 Identité / 2 Contrat / 3 Rayons / 4 Situation, avec
    Retour / Suivant et barre de progression.
+   Correction mensualisation (2026-12-08) : un mois complet vaut heures
+   hebdo × 52/12 (35 h/sem = 151,67 h/mois, 24 h/sem = 104,0 h/mois),
+   le comptage jour par jour ne sert qu'au prorata des mois partiels
+   (mois complet × jours présents / jours ouvrés du mois) ;
+   mois passés figés inchangés.
    Avant de publier : recopier la clé anon dans SKEY ci-dessous
    (elle est dans le fichier en ligne actuel, ligne SKEY).
    Règles conservées de l'audit 2026-12-08 :
@@ -30,7 +35,7 @@
    - déverrouillage d'un mois conservé (drapeau, pas de re-figeage auto)
    - alertes CDD 2/2 affichées même au-delà de 30 jours (indépendantes)
    - arrondi 1 décimale partout, fonction unique calcHeuresMois
-   - heures du mois comptées jour par jour (dates début/fin, mission, renfort, absence) ; pas de pct_ca en BC
+   - heures du mois comptées jour par jour (dates début/fin, mission, renfort, absence), plafonnées au mois complet mensualisé (× 52/12) ; pas de pct_ca en BC
    - budgets 12 mois, référence avril 6738 h / 228 h de congés
    - multi-rayon compté une seule fois (rayon principal + badge 2nd rayon)
    Règles d'affichage v3.1 : aucun % vs N-1 / mois précédent.
@@ -508,7 +513,7 @@ nav.tabs{
     <details class="fold">
       <summary>Comment sont calculés les mois ?<span class="chev">▾</span></summary>
       <div class="body">
-        <p>Une seule fonction de calcul (<b>calcHeuresMois</b>) : les heures du mois sont comptées jour par jour, selon les dates de début et de fin de chacun. Équivalence moyenne : 24 h/sem = 103,9 h/mois (× 4,33). Base contractuelle par semaine, budget par mois.</p>
+        <p>Une seule fonction de calcul (<b>calcHeuresMois</b>) : un mois complet vaut les heures hebdo × 52/12, la même moyenne chaque mois ; un mois partiel est compté jour par jour, au prorata des jours présents. Équivalence moyenne : 24 h/sem = 104,0 h/mois (× 52/12). Base contractuelle par semaine, budget par mois.</p>
         <p>Référence avril : 6 738 h de budget / 228 h de congés. Janvier appartient à l'exercice suivant (janvier N+1).</p>
         <p>Un mois déverrouillé manuellement reste déverrouillé — il n'est pas re-figé au rechargement.</p>
       </div>
@@ -624,6 +629,18 @@ var PEOPLE = [];
    un mois entier quand elle arrive ou part en cours de période.
    Zéro après la date de fin (CDD, renfort), zéro pendant une mission ou
    une absence longue durée. Janvier fiscal = année N+1.
+   MENSUALISATION (correction 2026-12-08, vérifiée sur internet :
+   heures/mois = heures/sem × 52 semaines ÷ 12 mois) : un mois complet
+   vaut heures hebdo × 52/12 — 35 h/sem = 151,67 h/mois, 24 h/sem =
+   104,0 h/mois — la même moyenne chaque mois, que le mois compte 4 ou
+   5 semaines. Le comptage jour par jour ne sert plus qu'au prorata
+   des mois partiels : mois complet × jours présents / jours ouvrés
+   du mois. Un 35 h ne peut donc pas afficher 161 h en décembre
+   (23 jours ouvrés × 7 h) ni 140 h en février (20 jours ouvrés ×
+   7 h) : un mois complet vaut toujours 151,67 h. Conséquence : un
+   jour présent ne vaut plus heures hebdo / jours par semaine
+   (ex. CDD 24 h/sem du 7 au 9 déc. = 3/19 × 104,0 = 16,4 h,
+   au lieu de 3 × 6 h = 18 h avant).
    Aucun arrondi dans le calcul : l'arrondi à 1 décimale n'a lieu qu'à
    l'affichage (fmt). Le détail du calcul n'est jamais affiché. */
 function daysInMonth(y, m){ return new Date(y, m + 1, 0).getDate(); }
@@ -656,13 +673,24 @@ function presentDays(person, year, monthIndex){
   }
   return days;
 }
+function fullMonthHours(p){ return hereHours(p) * 52 / 12; } /* mois complet mensualisé */
+function fullMonthAllocHours(p, rayonId){ return allocHereHours(p, rayonId) * 52 / 12; }
+function totalWorkDays(year, monthIndex, daysPerWeek){
+  var n = 0, dim = daysInMonth(year, monthIndex);
+  for(var d = 1; d <= dim; d++){ if(isWorkDay(new Date(year, monthIndex, d), daysPerWeek)) n++; }
+  return n;
+}
 function calcHeuresMois(person, moisIndex, anneeFiscale){
   var year = moisIndex === 0 ? anneeFiscale + 1 : anneeFiscale; /* janvier fiscal = N+1 */
-  return presentDays(person, year, moisIndex) * hoursPerDay(person);
+  var total = totalWorkDays(year, moisIndex, person.daysPerWeek || 5);
+  if(!total) return 0;
+  return fullMonthHours(person) * presentDays(person, year, moisIndex) / total;
 }
 function calcHeuresMoisRayon(person, rayonId, moisIndex, anneeFiscale){
   var year = moisIndex === 0 ? anneeFiscale + 1 : anneeFiscale;
-  return presentDays(person, year, moisIndex) * allocHoursPerDay(person, rayonId);
+  var total = totalWorkDays(year, moisIndex, person.daysPerWeek || 5);
+  if(!total) return 0;
+  return fullMonthAllocHours(person, rayonId) * presentDays(person, year, moisIndex) / total;
 }
 /* Semaine (interne, pour les tests) : jours présents dans la semaine commençant le lundi donné */
 function calcHeuresSemaine(person, mondayISO){
@@ -1644,7 +1672,7 @@ function renderBudget(){
       (isCurrent ? '<span class="pin">MOIS EN COURS</span>' : "") +
       '<button class="lock-btn" type="button" data-m="' + m + '">' + lockLabel + '</button></div>' + rows +
       (ecart == null ? "" : '<div class="ecart num ' + (ecart <= 0 ? "ok" : "bad") + '">' +
-        "Écart : " + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h (" + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(round1(ecart / 4.33))) + " h/sem)" + '</div>') +
+        "Écart : " + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h (" + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(round1(ecart / (52 / 12)))) + " h/sem)" + '</div>') +
       (past ? "" : '<button class="save-budget-btn hidden" type="button" data-m="' + m + '">Enregistrer</button>');
     grid.appendChild(card);
     if(!past){
@@ -1797,7 +1825,7 @@ function renderMonthIndicator(){
   $("#ms-real").textContent = fmt(reelles) + " h";
   $("#ms-budget").textContent = fmt(budget) + " h";
   var ec = round1(reelles - budget);
-  var ecSem = round1(ec / 4.33);
+  var ecSem = round1(ec / (52 / 12));
   var pill = $("#ms-pill");
   pill.textContent = (ec <= 0 ? "−" : "+") + fmt(Math.abs(ec)) + " h · " + (ecSem <= 0 ? "−" : "+") + fmt(Math.abs(ecSem)) + " h/sem";
   pill.className = "pill num " + (ec <= 0 ? "ok" : "bad");
@@ -1816,7 +1844,7 @@ function renderMonthIndicator(){
     ? fmt(Math.abs(ec)) + " h sous le budget — bien, on est en dessous."
     : fmt(ec) + " h au-dessus du budget — attention, on dépasse le plafond.";
   var conv = $("#ms-conv");
-  if(conv) conv.textContent = "Budget mensuel " + fmt(budget) + " h · base contractuelle " + fmt(totalHereHsem()) + " h/sem · repère 24 h/sem = 103,9 h/mois";
+  if(conv) conv.textContent = "Budget mensuel " + fmt(budget) + " h · base contractuelle " + fmt(totalHereHsem()) + " h/sem · repère 24 h/sem = 104,0 h/mois";
   var mm = $("#ms-month");
   if(mm) mm.textContent = MONTHS[CURRENT_MONTH].toUpperCase() + " " + _NOW.getFullYear() + " · EXERCICE FÉV → JAN";
   var lead = $("#today-lead");
