@@ -1,13 +1,20 @@
 <!DOCTYPE html>
-<html lang="fr" data-theme="light">
+<html lang="fr" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BC 4407 — Massimo Dutti Madeleine</title>
 <style>
 /* ================================================================
-   BC 4407 v5.2 — « Le magasin en un regard » — VERSION RÉELLE
+   BC 4407 v5.2 — refonte test v14 validée par Pierres (2026-12-08) — VERSION RÉELLE
    Données réelles Supabase (projet Massimo Dutti Madeleine).
+   Refonte portée du test : menu fixe en haut, sombre par défaut, accent bleu
+   électrique, sans-serif gras (plus de serif ni de tons papier) ; budget =
+   plafond à ne pas dépasser (en dessous = bien / vert, au-dessus = mal / rouge) ;
+   graphique Budget gris / vert sous le budget / rouge au-dessus, plus de bleu ;
+   champ « Jours travaillés par semaine » caché (calcul interne, 5 jours par
+   défaut) ; export PDF = vrai fichier PDF texte pour la RH (jsPDF) ;
+   bouton Enregistrer Budget discret, visible seulement si une valeur change.
    Avant de publier : recopier la clé anon dans SKEY ci-dessous
    (elle est dans le fichier en ligne actuel, ligne SKEY).
    Règles conservées de l'audit 2026-12-08 :
@@ -38,6 +45,7 @@ body{
   --c-ops:#8c5a6b; --c-entretien:#7d7d6e; --c-renfort:#5a7a6e;
   --green:#1d8a4e; --green-bg:#e3f2e8; --red:#c92a2a; --red-bg:#fdeaea;
   --amber:#9a6b00; --amber-bg:#fdf3d7;
+  --accent:#2563eb; --accent-soft:#e8effd;
 }
 [data-theme="light"]{
   --bg:#faf9f6; --card:#ffffff; --card2:#f1efe9; --text:#191817; --muted:#6d6a63;
@@ -46,23 +54,24 @@ body{
   --alert-bg:#fdf3d7; --alert-border:#e8c96a;
 }
 [data-theme="dark"]{
-  --bg:#141311; --card:#1f1e1c; --card2:#2a2925; --text:#f2f0ea; --muted:#a9a59a;
-  --label:#8f8b80; --border:#33312c; --nav-bg:#1b1a18; --input-bg:#2a2925;
+  --bg:#0e0e10; --card:#17171a; --card2:#232327; --text:#f2f0ea; --muted:#a9a59a;
+  --label:#8f8b80; --border:#2c2c31; --nav-bg:#121214; --input-bg:#232327;
+  --accent-soft:#1b2a4a;
   --shadow:0 1px 4px rgba(0,0,0,.4); --chip:#2a2925; --bar-track:#2e2d29;
   --alert-bg:#3a2f14; --alert-border:#7a6220;
   --green-bg:#16301f; --red-bg:#3a1717; --amber-bg:#3a2f14;
 }
 .num{font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum"}
-.logo{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:.02em}
+.logo{font-family:inherit;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px}
 input,select{font-size:16px;min-height:44px}
 a{color:inherit}
-.wrap{max-width:720px;margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom))}
+.wrap{max-width:720px;margin:0 auto;padding:calc(var(--header-h,132px) + 8px) 16px calc(24px + env(safe-area-inset-bottom))}
 @media(min-width:1024px){.wrap{max-width:1024px}}
 
 /* ---- En-tête ---- */
 header.app{
-  position:sticky;top:0;z-index:30;background:var(--bg);
+  position:fixed;left:0;right:0;top:0;z-index:30;background:var(--bg);
   padding-top:env(safe-area-inset-top);
   border-bottom:1px solid var(--border);
 }
@@ -84,13 +93,12 @@ header.app{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:14px;padding:24px;text-align:center;
 }
-#gate .logo{font-size:40px}
+#gate .logo{font-size:32px}
 #gate p{color:var(--muted);max-width:340px;margin:0}
 .btn-primary{
-  background:#191817;color:#fff;border-radius:12px;padding:0 28px;min-height:52px;
+  background:var(--accent);color:#fff;border-radius:12px;padding:0 28px;min-height:52px;
   font-weight:600;font-size:17px;
 }
-[data-theme="dark"] .btn-primary{background:#f2f0ea;color:#191817}
 .btn-ghost{border:1px solid var(--border);border-radius:12px;padding:0 20px;background:var(--card)}
 
 /* ---- Vues / onglets ---- */
@@ -98,7 +106,7 @@ header.app{
 .view.active{display:block}
 h1{font-size:22px;margin:4px 0 2px}
 .lead{color:var(--muted);margin:0 0 16px;font-size:15px}
-h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--label);margin:28px 0 8px;line-height:1.5;scroll-margin-top:96px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--label);margin:28px 0 8px;line-height:1.5;scroll-margin-top:calc(var(--header-h,132px) + 8px)}
 .card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:16px}
 .card + .card{margin-top:12px}
 
@@ -115,6 +123,16 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--labe
 .pill.bad{color:var(--red);background:var(--red-bg)}
 .pill.warn{color:var(--amber);background:var(--amber-bg)}
 .month-status .conv{font-size:13px;color:var(--muted);margin-top:10px}
+.hero{display:flex;gap:18px;align-items:center;justify-content:center}
+.hero .big{font-size:38px}
+.hero-nums{min-width:0;text-align:left}
+.ring-wrap{position:relative;flex:none;width:118px;height:118px}
+.ring-wrap svg{display:block}
+.ring-bg{fill:none;stroke:var(--bar-track);stroke-width:10}
+.ring-fg{fill:none;stroke:var(--green);stroke-width:10;stroke-linecap:round;transform:rotate(-90deg);transform-origin:60px 60px}
+.ring-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ring-label b{font-size:22px;line-height:1.1}
+.ring-label span{font-size:11px;color:var(--muted);max-width:76px;line-height:1.25}
 
 /* ---- Lentille Répartition RH ---- */
 .seg-toggle{display:flex;background:var(--card2);border-radius:999px;padding:4px;gap:4px}
@@ -232,7 +250,7 @@ details.fold .body p{margin:6px 0;color:var(--muted);font-size:15px}
 .bmonth .rows label{color:var(--muted);white-space:nowrap}
 .bmonth .rows input[type="number"]{float:right;width:96px;min-height:36px;text-align:right;font-size:16px;padding:2px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
 .bmonth .rows input[type="number"]:focus{outline:2px solid var(--accent);outline-offset:1px}
-.save-budget-btn{margin-top:6px;align-self:flex-start;min-height:44px;padding:0 16px;font-size:15px;font-weight:700;border:none;border-radius:8px;background:#111;color:#fff;cursor:pointer}
+.save-budget-btn{margin-top:6px;align-self:flex-start;min-height:40px;padding:0 14px;font-size:14px;font-weight:700;border:none;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}
 .save-budget-btn.armed{background:#c92a2a}
 .grid-budget{display:grid;grid-template-columns:1fr;gap:12px}
 @media(min-width:768px){.grid-budget{grid-template-columns:1fr 1fr}}
@@ -245,18 +263,17 @@ details.fold .body p{margin:6px 0;color:var(--muted);font-size:15px}
 
 /* ---- Barre de navigation ---- */
 nav.tabs{
-  position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--nav-bg);
+  background:var(--nav-bg);
   border-top:1px solid var(--border);
-  padding-bottom:env(safe-area-inset-bottom);
 }
 .tabs-in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr 1fr 56px}
 @media(min-width:1024px){.tabs-in{max-width:1024px}}
 .tabs button{
-  min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:2px;font-size:12px;font-weight:600;color:var(--muted);
 }
 .tabs button .ic{font-size:20px;line-height:1}
-.tabs button[aria-selected="true"]{color:var(--text)}
+.tabs button[aria-selected="true"]{color:var(--accent)}
 .tabs button[aria-selected="true"] .ic{font-size:22px}
 
 /* ---- Fiche employée (modale) ---- */
@@ -316,19 +333,20 @@ nav.tabs{
 /* ---- Toast ---- */
 #toast{
   position:fixed;left:50%;transform:translateX(-50%);
-  bottom:calc(84px + env(safe-area-inset-bottom));z-index:90;
+  bottom:calc(24px + env(safe-area-inset-bottom));z-index:90;
   background:var(--text);color:var(--bg);border-radius:999px;padding:10px 18px;
   font-size:14px;font-weight:600;max-width:90vw;display:none;box-shadow:var(--shadow);
 }
 #toast.show{display:block}
 .mini-bars{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:8px}
 .mini-bars .mb{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
-.mini-bars .mb i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--c-tc)}
+.mini-bars .mb i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--green)}
 .mini-bars .mb.over i{background:var(--red)}
 .mini-bars .mb span{font-size:11px;color:var(--muted)}
 .hidden{display:none!important}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
 
@@ -357,6 +375,15 @@ nav.tabs{
     </div>
     <button class="icon-btn" id="theme-quick" type="button" aria-label="Basculer clair / sombre" title="Clair / sombre">◐</button>
   </div>
+
+<nav class="tabs" aria-label="Navigation principale">
+  <div class="tabs-in">
+    <button type="button" data-tab="today" aria-selected="true"><span class="ic">◉</span>Aujourd'hui</button>
+    <button type="button" data-tab="team" aria-selected="false"><span class="ic">⚑</span>Équipe</button>
+    <button type="button" data-tab="budget" aria-selected="false"><span class="ic">▦</span>Budget</button>
+    <button type="button" data-tab="settings" aria-selected="false" aria-label="Réglages"><span class="ic">⚙</span><span style="font-size:11px">Réglages</span></button>
+  </div>
+</nav>
 </header>
 
 <main class="wrap">
@@ -368,9 +395,21 @@ nav.tabs{
 
     <div class="card month-status">
       <div class="mois" id="ms-month">EXERCICE FÉV → JAN</div>
-      <div class="big num"><span id="ms-real">—</span> <small>/ <span id="ms-budget">—</span></small></div>
-      <div class="vs">heures réelles / budget mensuel</div>
-      <div><span class="pill ok num" id="ms-pill">—</span></div>
+      <div class="hero">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 120 120" width="118" height="118" aria-hidden="true">
+            <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+            <circle class="ring-fg" id="ms-ring-fg" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <div class="ring-label"><b id="ms-ring-pct">—</b><span>du budget utilisé</span></div>
+        </div>
+        <div class="hero-nums">
+          <div class="big num"><span id="ms-real">—</span> <small>/ <span id="ms-budget">—</span></small></div>
+          <div class="vs">heures réelles / budget mensuel</div>
+          <div><span class="pill ok num" id="ms-pill">—</span></div>
+        </div>
+      </div>
+      <div class="conv num" id="ms-phrase">—</div>
       <div class="conv num" id="ms-conv">—</div>
       <div class="conv num" id="pres-line">—</div>
     </div>
@@ -436,9 +475,9 @@ nav.tabs{
   <!-- ================= BUDGET ================= -->
   <section class="view" id="view-budget" aria-label="Budget">
     <h1>Budget</h1>
-    <p class="lead">Exercice fiscal février → janvier. Écarts en heures, valeurs absolues. Mois en cours épinglé. Budget et congés se modifient par mois, pour tout le magasin : changez les deux valeurs sur la carte, puis touchez Enregistrer.</p>
+    <p class="lead">Exercice fiscal février → janvier. Écarts en heures, valeurs absolues. Mois en cours épinglé. Le budget est un plafond à ne pas dépasser : en dessous, c'est bien, au-dessus, c'est mal. Budget et congés se modifient par mois, pour tout le magasin : changez les deux valeurs sur la carte, le bouton Enregistrer apparaît, puis disparaît après enregistrement. Les mois passés sont figés, en lecture seule.</p>
     <div class="card bchart" id="budget-chart-card">
-      <p class="legend"><span><i style="background:#9a9a9a"></i>Budget</span><span><i style="background:#5b7fa6"></i>Réelles</span></p>
+      <p class="legend"><span><i style="background:#9a9a9a"></i>Budget</span><span><i style="background:#1d8a4e"></i>Réelles sous le budget</span><span><i style="background:#c92a2a"></i>Réelles au-dessus du budget</span></p>
       <div id="budget-chart" role="img" aria-label="Graphique des heures réelles par rapport au budget mensuel, de février à janvier"></div>
     </div>
     <div class="grid-budget" id="budget-grid"></div>
@@ -459,7 +498,7 @@ nav.tabs{
 
     <div class="card">
       <div class="set-row">
-        <div class="t"><b>Thème sombre</b><span>Clair par défaut, sombre en un toucher. Choix mémorisé.</span></div>
+        <div class="t"><b>Thème sombre</b><span>Sombre par défaut, clair en un toucher. Choix mémorisé.</span></div>
         <button class="switch" id="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Thème sombre"></button>
       </div>
       <div class="set-row">
@@ -471,7 +510,7 @@ nav.tabs{
         <button class="btn-ghost" id="export-csv" type="button">Exporter CSV</button>
       </div>
       <div class="set-row">
-        <div class="t"><b>Exporter en PDF</b><span>Via l'impression du navigateur (PDF dans la boîte de dialogue).</span></div>
+        <div class="t"><b>Exporter en PDF</b><span>Vrai fichier PDF structuré, prêt à envoyer à la RH.</span></div>
         <button class="btn-ghost" id="export-pdf" type="button">Exporter PDF</button>
       </div>
     </div>
@@ -494,14 +533,6 @@ nav.tabs{
   </section>
 </main>
 
-<nav class="tabs" aria-label="Navigation principale">
-  <div class="tabs-in">
-    <button type="button" data-tab="today" aria-selected="true"><span class="ic">◉</span>Aujourd'hui</button>
-    <button type="button" data-tab="team" aria-selected="false"><span class="ic">⚑</span>Équipe</button>
-    <button type="button" data-tab="budget" aria-selected="false"><span class="ic">▦</span>Budget</button>
-    <button type="button" data-tab="settings" aria-selected="false" aria-label="Réglages"><span class="ic">⚙</span><span style="font-size:11px">Réglages</span></button>
-  </div>
-</nav>
 
 <div id="sheet-backdrop">
   <div class="sheet" role="dialog" aria-modal="true" aria-label="Fiche employée">
@@ -917,8 +948,18 @@ $("#theme-switch").addEventListener("click", toggleTheme);
 (function(){
   var saved = null;
   try{ saved = localStorage.getItem("bc4407-v5-theme"); }catch(e){}
-  applyTheme(saved === "dark" ? "dark" : "light"); /* clair par défaut (style v3) */
+  applyTheme(saved === "light" ? "light" : "dark"); /* sombre par défaut (refonte test v14) */
 })();
+
+/* Hauteur de l'en-tête fixe : le contenu est décalé d'autant, rien n'est caché dessous. */
+function measureHeader(){
+  var h = document.querySelector("header.app");
+  if(h) document.documentElement.style.setProperty("--header-h", h.offsetHeight + "px");
+}
+window.addEventListener("resize", measureHeader);
+window.addEventListener("orientationchange", measureHeader);
+if(window.ResizeObserver){ new ResizeObserver(measureHeader).observe(document.querySelector("header.app")); }
+measureHeader();
 
 /* ================= Navigation ================= */
 function showTab(tab){
@@ -1246,8 +1287,7 @@ function readFormPerson(){
     if(isNaN(h2) || h2 <= 0 || h2 > 48) return {err: "Multi-rayon : indiquez les heures du second rayon."};
   }
   var total = multi ? round1(h1 + h2) : round1(h1);
-  var days = parseInt(fv("jours_semaine"), 10);
-  if(isNaN(days) || days < 1 || days > 6) return {err: "Jours travaillés par semaine invalides (1–6)."};
+  var days = (base && base.daysPerWeek) || 5; /* jours cachés du formulaire : calcul interne seulement, 5 par défaut */
   var inMission = fc("en_mission");
   var mStart = inMission ? (fv("mission_start") || null) : null;
   var mEnd = inMission ? (fv("mission_end") || null) : null;
@@ -1283,7 +1323,7 @@ function openNewSheet(){
   state.isNew = true;
   openSheet({
     id: "new-" + Date.now(), firstName: "", lastName: "", name: "", poste: "Vendeur",
-    rayon: "femme", rayonLabel: "Femme", hSem: 24, daysPerWeek: 4, contract: "CDI",
+    rayon: "femme", rayonLabel: "Femme", hSem: 24, daysPerWeek: 5, contract: "CDI",
     allocations: [{rayon: "femme", hSem: 24}], secondRayon: null, heures2: 0,
     dateDebut: null, dateFin: null, cddEnd: null, cddDays: null, renewals: "0/2", renewalsCount: 0,
     missionStart: null, missionEnd: null, inMission: false, renfortFin: null,
@@ -1336,9 +1376,6 @@ function openSheet(p){
       '<div class="field"><label for="f-hsem">Heures hebdo</label>' +
       '<input id="f-hsem" data-f="heures" type="number" step="0.5" min="0" max="48" value="' + p.hSem + '"></div>' +
     '</div>' +
-    '<div class="field"><label for="f-days">Jours travaillés par semaine</label>' +
-    '<input id="f-days" data-f="jours_semaine" type="number" step="1" min="1" max="6" value="' + (p.daysPerWeek || 5) + '">' +
-    '<div class="hint">Nombre de jours travaillés chaque semaine.</div></div>' +
     '<div class="field"><label for="f-note">Note</label>' +
     '<input id="f-note" data-f="note" type="text" value="' + esc(p.note) + '" placeholder="Ex. CSS, potentielle…"></div>' +
     '<label class="check-row"><input type="checkbox" id="f-mission-check" data-f="en_mission"' + (p.inMission ? " checked" : "") + '> En mission / absent temporairement</label>' +
@@ -1374,7 +1411,7 @@ function openSheet(p){
   ["f-contract","f-multirayon","f-mission-check","f-multimag"].forEach(function(id){
     document.getElementById(id).addEventListener("change", updateDerived);
   });
-  ["f-first","f-last","f-debut","f-fin","f-renouv","f-poste","f-rayon1","f-h1","f-rayon2","f-h2","f-rayon","f-hsem","f-days","f-note","f-mission","f-mission-end","f-other-store","f-renfort"].forEach(function(id){
+  ["f-first","f-last","f-debut","f-fin","f-renouv","f-poste","f-rayon1","f-h1","f-rayon2","f-h2","f-rayon","f-hsem","f-note","f-mission","f-mission-end","f-other-store","f-renfort"].forEach(function(id){
     var elx = document.getElementById(id);
     if(elx) elx.addEventListener("input", updateDerived);
   });
@@ -1445,8 +1482,9 @@ $("#sheet-delete").addEventListener("click", async function(){
 /* ================= Budget ================= */
 /* Graphique Budget : barres SVG, heures réelles vs budget mensuel, fév → jan.
    Mêmes chiffres que les cartes Budget : BUDGETS + calcHReellesMois (fonction
-   unique). Budget en gris, réelles en bleu, rouge si dépassement, vert pour le
-   mois en cours. Mois à venir (janvier) : budget seul, pas de barre réelles. */
+   unique). Budget en gris, réelles en vert sous le budget (bien) et en rouge
+   au-dessus (mal) — plus de bleu pour les réelles. Le budget est un plafond,
+   jamais un objectif. Mois à venir (janvier) : budget seul, pas de barre réelles. */
 function renderBudgetChart(){
   var box = $("#budget-chart"); if(!box) return;
   var W = 360, H = 190, base = 168, top = 8;
@@ -1466,7 +1504,7 @@ function renderBudgetChart(){
     parts.push('<rect x="' + (x - bw - 1) + '" y="' + (base - hb) + '" width="' + bw + '" height="' + hb + '" rx="2" fill="#9a9a9a"><title>' + MONTHS[d.m] + ' — budget ' + fmt(d.budget) + ' h</title></rect>');
     if(d.reelles != null){
       var hr = Math.max(2, Math.round((d.reelles / max) * (base - top)));
-      var col = d.m === CURRENT_MONTH ? "#1d8a4e" : (d.reelles > d.budget ? "#c92a2a" : "#5b7fa6");
+      var col = d.reelles > d.budget ? "#c92a2a" : "#1d8a4e";
       parts.push('<rect x="' + (x + 1) + '" y="' + (base - hr) + '" width="' + bw + '" height="' + hr + '" rx="2" fill="' + col + '"><title>' + MONTHS[d.m] + ' — réelles ' + fmt(d.reelles) + ' h</title></rect>');
     }
     parts.push('<text x="' + x + '" y="' + (base + 14) + '" font-size="10" fill="#888" text-anchor="middle">' + MONTHS[d.m].slice(0, 3) + '.</text>');
@@ -1479,19 +1517,13 @@ function renderBudgetChart(){
    Lit les deux champs de la carte, met à jour BUDGETS, écrit la ligne dans la
    table Supabase budgets (upsert onConflict mois_index), puis recalcule
    Réelles et Écart via calcHReellesMois et rafraîchit graphique, cartes et
-   Pilotage. Mois Figé : première touche = confirmation (bouton rouge
-   « Confirmer ? »), deuxième touche = enregistrement. En cas d'échec
-   Supabase, les anciennes valeurs sont restaurées et rien n'est affiché
-   comme « Enregistré ». */
+   Pilotage. Les mois passés n'ont pas de bouton du tout (lecture seule) ;
+   le bouton n'apparaît que si une valeur a changé, puis disparaît après
+   enregistrement. En cas d'échec Supabase, les anciennes valeurs sont
+   restaurées et rien n'est affiché comme « Enregistré ». */
 async function saveMonthBudget(m, btn){
   var b = BUDGETS.find(function(x){ return x.m === m; });
   if(!b) return;
-  if(b.fige && !btn.classList.contains("armed")){
-    btn.classList.add("armed");
-    btn.textContent = "Confirmer ?";
-    toast("Mois figé : touchez de nouveau pour confirmer");
-    return;
-  }
   var budgetInput = document.getElementById("b-budget-" + m);
   var congesInput = document.getElementById("b-conges-" + m);
   var nb = parseFloat(String(budgetInput.value).replace(",", "."));
@@ -1520,6 +1552,7 @@ function renderBudget(){
   FISCAL_ORDER.forEach(function(m){
     var b = BUDGETS.find(function(x){return x.m===m;});
     var isCurrent = (m === CURRENT_MONTH);
+    var past = isPastMonth(m) && m !== CURRENT_MONTH; /* mois passé : lecture seule, aucun bouton */
     var reelles = (!isPastMonth(m) && m !== CURRENT_MONTH) ? null : calcHReellesMois(m);
     var ecart = reelles == null ? null : round1(reelles - b.budget);
     var card = el("div", "card bmonth");
@@ -1527,8 +1560,8 @@ function renderBudget(){
        pas de congés individuels par employé (aucun champ Congés dans la fiche).
        Congés = total d'heures déduit du mois dans calcHReellesMois. */
     var rows = '<div class="rows">' +
-      '<div><label for="b-budget-' + m + '">Budget</label><input type="number" inputmode="decimal" id="b-budget-' + m + '" data-m="' + m + '" data-f="budget" value="' + b.budget + '" min="0" step="1" aria-label="Budget en heures, ' + MONTHS[m] + '"></div>' +
-      '<div><label for="b-conges-' + m + '">Congés</label><input type="number" inputmode="decimal" id="b-conges-' + m + '" data-m="' + m + '" data-f="conges" value="' + b.conges + '" min="0" step="1" aria-label="Congés en heures pour tout le magasin, ' + MONTHS[m] + '"></div>' +
+      '<div><label for="b-budget-' + m + '">Budget</label><input type="number" inputmode="decimal" id="b-budget-' + m + '" data-m="' + m + '" data-f="budget" value="' + b.budget + '" min="0" step="1"' + (past ? " disabled" : "") + ' aria-label="Budget en heures, ' + MONTHS[m] + '"></div>' +
+      '<div><label for="b-conges-' + m + '">Congés</label><input type="number" inputmode="decimal" id="b-conges-' + m + '" data-m="' + m + '" data-f="conges" value="' + b.conges + '" min="0" step="1"' + (past ? " disabled" : "") + ' aria-label="Congés en heures pour tout le magasin, ' + MONTHS[m] + '"></div>' +
       '<div><span>Réelles</span><b class="num">' + (reelles == null ? "—" : fmt(reelles) + " h") + '</b></div>' +
       '<div><span>Écart</span><b class="num ' + (ecart == null ? "" : (ecart <= 0 ? "ok" : "bad")) + '">' +
         (ecart == null ? "—" : (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h") + '</b></div></div>';
@@ -1538,8 +1571,20 @@ function renderBudget(){
       '<button class="lock-btn" type="button" data-m="' + m + '">' + lockLabel + '</button></div>' + rows +
       (ecart == null ? "" : '<div class="ecart num ' + (ecart <= 0 ? "ok" : "bad") + '">' +
         "Écart : " + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h (" + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(round1(ecart / 4.33))) + " h/sem)" + '</div>') +
-      '<button class="save-budget-btn" type="button" data-m="' + m + '">Enregistrer</button>';
+      (past ? "" : '<button class="save-budget-btn hidden" type="button" data-m="' + m + '">Enregistrer</button>');
     grid.appendChild(card);
+    if(!past){
+      /* Bouton discret : visible seulement si une valeur a changé. */
+      var sBtn = card.querySelector(".save-budget-btn");
+      var bIn = card.querySelector("#b-budget-" + m), cIn = card.querySelector("#b-conges-" + m);
+      var toggleSave = function(){
+        var changed = parseFloat(String(bIn.value).replace(",", ".")) !== b.budget ||
+          parseFloat(String(cIn.value).replace(",", ".")) !== b.conges;
+        sBtn.classList.toggle("hidden", !changed);
+      };
+      bIn.addEventListener("input", toggleSave);
+      cIn.addEventListener("input", toggleSave);
+    }
   });
   grid.querySelectorAll(".lock-btn").forEach(function(btn){
     btn.addEventListener("click", async function(){
@@ -1612,9 +1657,55 @@ $("#export-csv").addEventListener("click", function(){
   logHistory("Export CSV téléchargé (" + PEOPLE.length + " personnes, budget 12 mois).");
   toast("Export CSV téléchargé");
 });
+/* Rapport RH mensuel en vrai fichier PDF texte (jsPDF), prêt à envoyer à la RH.
+   Repli : impression navigateur si la librairie jsPDF n'a pas pu se charger. */
+function buildPdfReportLines(){
+  var now = new Date();
+  var b = BUDGETS.find(function(x){ return x.m === CURRENT_MONTH; });
+  var reelles = calcHReellesMois(CURRENT_MONTH);
+  var ec = round1(reelles - b.budget);
+  var pres = PEOPLE.filter(estPresent);
+  var cdi = PEOPLE.filter(function(p){ return p.contract === "CDI"; }).length;
+  var cdd = PEOPLE.filter(function(p){ return p.contract === "CDD"; }).length;
+  var lines = [];
+  lines.push("Massimo Dutti — BC 4407 Madeleine");
+  lines.push("Rapport RH mensuel — " + MONTHS[CURRENT_MONTH] + " " + now.getFullYear());
+  lines.push("Date : " + now.toLocaleDateString("fr-FR"));
+  lines.push("");
+  lines.push("Effectif : " + PEOPLE.length + " personnes (" + cdi + " CDI / " + cdd + " CDD), " + pres.length + " presents");
+  lines.push("Heures du mois : " + fmt(reelles) + " h / budget " + fmt(b.budget) + " h — ecart " + (ec <= 0 ? "-" : "+") + fmt(Math.abs(ec)) + " h");
+  lines.push("Conges du mois (total magasin) : " + fmt(b.conges) + " h");
+  lines.push("");
+  lines.push("Repartition par rayon :");
+  RAYONS.forEach(function(r){
+    var ps = PEOPLE.filter(function(p){ return p.rayon === r.id; });
+    var h = PEOPLE.reduce(function(a, p){ return a + calcHeuresMoisRayon(p, r.id, CURRENT_MONTH, CURRENT_YEAR_FISCAL); }, 0);
+    if(ps.length || h > 0) lines.push("  " + r.label + " : " + ps.length + " pers. — " + fmt(h) + " h");
+  });
+  lines.push("");
+  lines.push("Alertes CDD :");
+  var cdds = PEOPLE.filter(function(p){ return p.contract === "CDD"; });
+  if(!cdds.length) lines.push("  Aucune alerte CDD.");
+  cdds.forEach(function(p){
+    lines.push("  " + p.name + " — fin le " + (p.cddEnd || "") + " — renouvellements " + p.renewals);
+  });
+  return lines;
+}
 $("#export-pdf").addEventListener("click", function(){
-  logHistory("Export PDF demandé (impression navigateur).");
-  window.print();
+  var lines = buildPdfReportLines();
+  if(window.jspdf && window.jspdf.jsPDF){
+    var doc = new window.jspdf.jsPDF();
+    doc.setFont("helvetica", "bold"); doc.setFontSize(16);
+    doc.text(lines[0], 14, 16);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(11);
+    doc.text(lines.slice(1), 14, 26);
+    doc.save("bc4407-rapport-rh.pdf");
+    logHistory("Export PDF téléchargé : rapport RH de " + MONTHS[CURRENT_MONTH] + " " + new Date().getFullYear() + ".");
+    toast("Rapport PDF téléchargé");
+  } else {
+    logHistory("Export PDF demandé (impression navigateur, jsPDF indisponible).");
+    window.print();
+  }
 });
 var _logout = document.getElementById("btn-logout");
 if(_logout) _logout.addEventListener("click", function(){
@@ -1636,6 +1727,20 @@ function renderMonthIndicator(){
   var pill = $("#ms-pill");
   pill.textContent = (ec <= 0 ? "−" : "+") + fmt(Math.abs(ec)) + " h · " + (ecSem <= 0 ? "−" : "+") + fmt(Math.abs(ecSem)) + " h/sem";
   pill.className = "pill num " + (ec <= 0 ? "ok" : "bad");
+  var ring = document.getElementById("ms-ring-fg");
+  var ringPct = document.getElementById("ms-ring-pct");
+  if(ring){
+    var C = 2 * Math.PI * 52;
+    var pct = budget > 0 ? reelles / budget * 100 : 0;
+    ring.style.strokeDasharray = String(C);
+    ring.style.strokeDashoffset = String(C * (1 - Math.min(pct, 100) / 100));
+    ring.style.stroke = ec <= 0 ? "#1d8a4e" : "#c92a2a";
+    if(ringPct) ringPct.textContent = Math.round(pct) + " %";
+  }
+  var phrase = document.getElementById("ms-phrase");
+  if(phrase) phrase.textContent = ec <= 0
+    ? fmt(Math.abs(ec)) + " h sous le budget — bien, on est en dessous."
+    : fmt(ec) + " h au-dessus du budget — attention, on dépasse le plafond.";
   var conv = $("#ms-conv");
   if(conv) conv.textContent = "Budget mensuel " + fmt(budget) + " h · base contractuelle " + fmt(totalHereHsem()) + " h/sem · repère 24 h/sem = 103,9 h/mois";
   var mm = $("#ms-month");
