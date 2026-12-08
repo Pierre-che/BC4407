@@ -20,6 +20,12 @@
    sur petit écran, « / budget » sur sa propre ligne) ; formulaire employé par
    étapes cliquables 1 Identité / 2 Contrat / 3 Rayons / 4 Situation, avec
    Retour / Suivant et barre de progression.
+   Correction bouton Enregistrer (2026-12-09) : un seul bouton Enregistrer
+   dans la fiche employée (barre d'étapes, étape 4), verrou anti-double-clic
+   (bouton désactivé « Enregistrement… », une seule sauvegarde même en
+   cliquant deux fois vite), fermeture immédiate de la fiche avec le message
+   « C'est bon, employée ajoutée », nom de famille facultatif (prénom seul
+   suffit, il faut juste au moins un prénom ou un nom).
    Correction mensualisation (2026-12-08) : un mois complet vaut heures
    hebdo × 52/12 (35 h/sem = 151,67 h/mois, 24 h/sem = 104,0 h/mois),
    le comptage jour par jour ne sert qu'au prorata des mois partiels
@@ -333,6 +339,7 @@ nav.tabs{
 .form-step{display:none}
 .form-step.active{display:block}
 .step-nav{display:flex;gap:10px;margin-top:16px}
+#sheet-save:disabled{opacity:.6;cursor:default}
 .step-nav .btn-ghost,.step-nav .btn-primary{flex:1}
 .btn-danger{background:var(--red);color:#fff;border-radius:12px;padding:0 18px;font-weight:600}
 .save-state{font-size:14px;font-weight:600;margin-top:10px;min-height:20px}
@@ -1318,7 +1325,7 @@ function readFormPerson(){
   var base = state.current || {};
   var first = fv("nom").trim();
   var last = fv("nom_famille").trim();
-  if(!first || !last) return {err: "Indiquez un prénom et un nom de famille."};
+  if(!first && !last) return {err: "Indiquez au moins un prénom ou un nom de famille."};
   var contract = fv("contrat");
   var debut = fv("date_debut") || null;
   var fin = contract === "CDD" ? (fv("date_fin") || null) : null;
@@ -1349,7 +1356,7 @@ function readFormPerson(){
   var multiMag = fc("multi_magasin"); /* heures ailleurs : supprimées, on ne les saisit plus */
   var rf = fv("renfort_fin") || null; /* brief : emp.renfortFin, jamais e.renfortFin — ici p.renfortFin */
   var p = {
-    id: base.id, firstName: first, lastName: last, name: first + " " + last,
+    id: base.id, firstName: first, lastName: last, name: (first + " " + last).trim(),
     poste: (fv("poste") || "").trim() || "Vendeur",
     rayon: rayon1, rayonLabel: (RAYONS.find(function(r){ return r.id === rayon1; }) || {}).label || rayon1,
     hSem: total, daysPerWeek: days, contract: contract,
@@ -1384,6 +1391,7 @@ function openNewSheet(){
 }
 $("#add-person").addEventListener("click", openNewSheet);
 function openSheet(p){
+  state.saving = false; /* une fiche rouverte repart sans verrou de sauvegarde */
   /* Nouveau ou existant : déduit de l'id, pas de l'état précédent — sinon, après un
      ajout raté, éditer une fiche existante la dupliquerait au lieu de la modifier. */
   state.isNew = String(p.id || "").indexOf("new-") === 0;
@@ -1409,7 +1417,7 @@ function openSheet(p){
     '<div class="form-step active" data-step="1">' +
     '<div class="field"><label for="f-first">Prénom</label>' +
     '<input id="f-first" data-f="nom" type="text" value="' + esc(p.firstName) + '" placeholder="Ex. Pierre" autocomplete="off"></div>' +
-    '<div class="field"><label for="f-last">Nom de famille</label>' +
+    '<div class="field"><label for="f-last">Nom de famille (facultatif)</label>' +
     '<input id="f-last" data-f="nom_famille" type="text" value="' + esc(p.lastName) + '" placeholder="Ex. Dupont" autocomplete="off"></div>' +
     '<div class="field"><label for="f-poste">Poste</label>' +
     '<input id="f-poste" data-f="poste" type="text" value="' + esc(p.poste) + '" placeholder="Ex. Vendeur, Adjoint…"></div>' +
@@ -1522,10 +1530,17 @@ function openSheet(p){
   showStep(1);
   $("#sheet-backdrop").classList.add("open");
 }
-function closeSheet(){ $("#sheet-backdrop").classList.remove("open"); state.current = null; state.isNew = false; }
+function closeSheet(){ $("#sheet-backdrop").classList.remove("open"); state.current = null; state.isNew = false; state.saving = false; }
 $("#sheet-close").addEventListener("click", closeSheet);
 $("#sheet-backdrop").addEventListener("click", function(e){ if(e.target === this) closeSheet(); });
 async function onSheetSave(){
+  /* Verrou anti-double-clic : un second clic pendant la sauvegarde ne doit
+     jamais ajouter une deuxième fois la même employée. Le verrou est posé
+     avant le premier await, donc avant toute écriture Supabase. */
+  if(state.saving) return;
+  state.saving = true;
+  var saveBtn = document.getElementById("sheet-save");
+  if(saveBtn){ saveBtn.disabled = true; saveBtn.textContent = "Enregistrement…"; }
   var st = $("#save-state");
   try{
     var r = readFormPerson();
@@ -1543,7 +1558,7 @@ async function onSheetSave(){
       p.id = newId;
       PEOPLE.push(p);
       logHistory("Personne ajoutée : " + p.name + " — " + p.hSem + " h/sem, " + allocLabel(p) + ", " + p.contract + ".");
-      toast(p.name + " ajouté(e)");
+      toast("C'est bon, employée ajoutée");
     } else {
       p.id = state.current.id;
       ok = await dbUpdate(p);
@@ -1555,10 +1570,15 @@ async function onSheetSave(){
         (p.renfortFin ? ", renfort jusqu'au " + p.renfortFin.iso : "") + ".");
     }
     refreshTotals();
-    st.textContent = "✓ Enregistré"; st.className = "save-state ok";
     renderMonthIndicator(); renderTeam(); renderLens(); renderAlerts(); renderReturns(); renderPresence(); renderBudget();
-    setTimeout(closeSheet, 700);
+    /* Succès : on quitte la fiche tout de suite, avec confirmation.
+       Pas de délai : un second clic ne doit pas pouvoir relancer l'ajout. */
+    if(!isNew) toast("C'est bon, fiche mise à jour");
+    state.saving = false;
+    closeSheet();
   }catch(err){
+    state.saving = false;
+    if(saveBtn){ saveBtn.disabled = false; saveBtn.textContent = "Enregistrer"; }
     st.textContent = "✕ Échec : " + err.message + " Rien n'a été modifié.";
     st.className = "save-state err";
     /* L'erreur ne doit pas rester invisible en bas de la fiche : on remonte
