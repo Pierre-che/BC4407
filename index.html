@@ -228,6 +228,12 @@ details.fold .body p{margin:6px 0;color:var(--muted);font-size:15px}
 .bmonth .ecart{font-size:15px;font-weight:700}
 .bmonth .ecart.ok{color:var(--green)} .bmonth .ecart.bad{color:var(--red)}
 .lock-btn{margin-left:auto;font-size:13px;font-weight:600;border:1px solid var(--border);border-radius:999px;padding:0 12px;min-height:36px;background:var(--card)}
+/* ---- Budget / Congés mensuels modifiables (total magasin, pas par employé) ---- */
+.bmonth .rows label{color:var(--muted);white-space:nowrap}
+.bmonth .rows input[type="number"]{float:right;width:96px;min-height:36px;text-align:right;font-size:16px;padding:2px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text)}
+.bmonth .rows input[type="number"]:focus{outline:2px solid var(--accent);outline-offset:1px}
+.save-budget-btn{margin-top:6px;align-self:flex-start;min-height:44px;padding:0 16px;font-size:15px;font-weight:700;border:none;border-radius:8px;background:#111;color:#fff;cursor:pointer}
+.save-budget-btn.armed{background:#c92a2a}
 .grid-budget{display:grid;grid-template-columns:1fr;gap:12px}
 @media(min-width:768px){.grid-budget{grid-template-columns:1fr 1fr}}
 /* ---- Graphique Budget (réelles vs budget, fév → jan) ---- */
@@ -430,7 +436,7 @@ nav.tabs{
   <!-- ================= BUDGET ================= -->
   <section class="view" id="view-budget" aria-label="Budget">
     <h1>Budget</h1>
-    <p class="lead">Exercice fiscal février → janvier. Écarts en heures, valeurs absolues. Mois en cours épinglé.</p>
+    <p class="lead">Exercice fiscal février → janvier. Écarts en heures, valeurs absolues. Mois en cours épinglé. Budget et congés se modifient par mois, pour tout le magasin : changez les deux valeurs sur la carte, puis touchez Enregistrer.</p>
     <div class="card bchart" id="budget-chart-card">
       <p class="legend"><span><i style="background:#9a9a9a"></i>Budget</span><span><i style="background:#5b7fa6"></i>Réelles</span></p>
       <div id="budget-chart" role="img" aria-label="Graphique des heures réelles par rapport au budget mensuel, de février à janvier"></div>
@@ -790,9 +796,13 @@ async function dbLoad(){
   return PEOPLE.length;
 }
 async function dbSaveBudget(m){
-  var client = supabaseClient(); if(!client) return;
+  /* Renvoie true si enregistré, false en cas d'erreur Supabase, null sans connexion.
+     Le mois est identifié par mois_index (upsert, onConflict mois_index). */
+  var client = supabaseClient(); if(!client) return null;
   var b = BUDGETS.find(function(x){ return x.m === m; });
-  await client.from("budgets").upsert({mois_index: m, mois: MONTHS[m], jours: b.jours, budget: b.budget, conges: b.conges, abs_perso: b.absPerso, heures_reelles_figees: b.heuresFigees != null ? b.heuresFigees : null}, {onConflict: "mois_index"});
+  var res = await client.from("budgets").upsert({mois_index: m, mois: MONTHS[m], jours: b.jours, budget: b.budget, conges: b.conges, abs_perso: b.absPerso, heures_reelles_figees: b.heuresFigees != null ? b.heuresFigees : null}, {onConflict: "mois_index"});
+  if(res.error){ toast("Erreur sauvegarde budget : " + res.error.message); return false; }
+  return true;
 }
 async function dbSaveSetting(k, v){
   var client = supabaseClient(); if(!client) return;
@@ -1465,6 +1475,45 @@ function renderBudgetChart(){
   parts.push('</svg>');
   box.innerHTML = parts.join("");
 }
+/* Enregistrer Budget + Congés d'un mois (total magasin, pas par employé).
+   Lit les deux champs de la carte, met à jour BUDGETS, écrit la ligne dans la
+   table Supabase budgets (upsert onConflict mois_index), puis recalcule
+   Réelles et Écart via calcHReellesMois et rafraîchit graphique, cartes et
+   Pilotage. Mois Figé : première touche = confirmation (bouton rouge
+   « Confirmer ? »), deuxième touche = enregistrement. En cas d'échec
+   Supabase, les anciennes valeurs sont restaurées et rien n'est affiché
+   comme « Enregistré ». */
+async function saveMonthBudget(m, btn){
+  var b = BUDGETS.find(function(x){ return x.m === m; });
+  if(!b) return;
+  if(b.fige && !btn.classList.contains("armed")){
+    btn.classList.add("armed");
+    btn.textContent = "Confirmer ?";
+    toast("Mois figé : touchez de nouveau pour confirmer");
+    return;
+  }
+  var budgetInput = document.getElementById("b-budget-" + m);
+  var congesInput = document.getElementById("b-conges-" + m);
+  var nb = parseFloat(String(budgetInput.value).replace(",", "."));
+  var nc = parseFloat(String(congesInput.value).replace(",", "."));
+  if(isNaN(nb) || isNaN(nc) || nb < 0 || nc < 0){
+    toast("Valeurs incorrectes : mettez des heures positives");
+    return;
+  }
+  var oldBudget = b.budget, oldConges = b.conges;
+  b.budget = round1(nb); b.conges = round1(nc);
+  var ok = await dbSaveBudget(m);
+  if(ok !== true){
+    b.budget = oldBudget; b.conges = oldConges;
+    if(ok === null) toast("Non enregistré : connexion Supabase indisponible");
+    else toast("Échec de l'enregistrement — valeurs restaurées");
+    renderBudget();
+    return;
+  }
+  logHistory("Budget modifié : " + MONTHS[m] + " — budget " + fmt(b.budget) + " h, congés " + fmt(b.conges) + " h (total magasin).");
+  toast(MONTHS[m] + " enregistré");
+  renderBudget(); renderMiniBars(); renderMonthIndicator();
+}
 function renderBudget(){
   renderBudgetChart();
   var grid = $("#budget-grid"); grid.innerHTML = "";
@@ -1474,9 +1523,12 @@ function renderBudget(){
     var reelles = (!isPastMonth(m) && m !== CURRENT_MONTH) ? null : calcHReellesMois(m);
     var ecart = reelles == null ? null : round1(reelles - b.budget);
     var card = el("div", "card bmonth");
+    /* Budget et Congés modifiables : total mensuel pour tout le magasin,
+       pas de congés individuels par employé (aucun champ Congés dans la fiche).
+       Congés = total d'heures déduit du mois dans calcHReellesMois. */
     var rows = '<div class="rows">' +
-      '<div><span>Budget</span><b class="num">' + fmt(b.budget) + ' h</b></div>' +
-      '<div><span>Congés</span><b class="num">' + fmt(b.conges) + ' h</b></div>' +
+      '<div><label for="b-budget-' + m + '">Budget</label><input type="number" inputmode="decimal" id="b-budget-' + m + '" data-m="' + m + '" data-f="budget" value="' + b.budget + '" min="0" step="1" aria-label="Budget en heures, ' + MONTHS[m] + '"></div>' +
+      '<div><label for="b-conges-' + m + '">Congés</label><input type="number" inputmode="decimal" id="b-conges-' + m + '" data-m="' + m + '" data-f="conges" value="' + b.conges + '" min="0" step="1" aria-label="Congés en heures pour tout le magasin, ' + MONTHS[m] + '"></div>' +
       '<div><span>Réelles</span><b class="num">' + (reelles == null ? "—" : fmt(reelles) + " h") + '</b></div>' +
       '<div><span>Écart</span><b class="num ' + (ecart == null ? "" : (ecart <= 0 ? "ok" : "bad")) + '">' +
         (ecart == null ? "—" : (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h") + '</b></div></div>';
@@ -1485,7 +1537,8 @@ function renderBudget(){
       (isCurrent ? '<span class="pin">MOIS EN COURS</span>' : "") +
       '<button class="lock-btn" type="button" data-m="' + m + '">' + lockLabel + '</button></div>' + rows +
       (ecart == null ? "" : '<div class="ecart num ' + (ecart <= 0 ? "ok" : "bad") + '">' +
-        "Écart : " + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h (" + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(round1(ecart / 4.33))) + " h/sem)" + '</div>');
+        "Écart : " + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h (" + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(round1(ecart / 4.33))) + " h/sem)" + '</div>') +
+      '<button class="save-budget-btn" type="button" data-m="' + m + '">Enregistrer</button>';
     grid.appendChild(card);
   });
   grid.querySelectorAll(".lock-btn").forEach(function(btn){
@@ -1509,6 +1562,12 @@ function renderBudget(){
         toast(MONTHS[m] + " figé : " + fmt(h) + " h");
       }
       renderBudget(); renderMiniBars(); renderMonthIndicator();
+    });
+  });
+  grid.querySelectorAll(".save-budget-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var m = parseInt(btn.getAttribute("data-m"), 10);
+      saveMonthBudget(m, btn);
     });
   });
 }
