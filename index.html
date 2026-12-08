@@ -571,7 +571,6 @@ nav.tabs{
     <div id="sheet-body"></div>
     <div class="sheet-actions">
       <button class="btn-ghost" id="sheet-close" type="button">Annuler</button>
-      <button class="btn-primary" id="sheet-save" type="button">Enregistrer</button>
     </div>
     <div class="save-state" id="save-state" aria-live="polite"></div>
     <div style="margin-top:8px">
@@ -1465,6 +1464,7 @@ function openSheet(p){
     '<div class="step-nav">' +
       '<button type="button" class="btn-ghost" id="step-prev">‹ Retour</button>' +
       '<button type="button" class="btn-primary" id="step-next">Suivant ›</button>' +
+      '<button type="button" class="btn-primary" id="sheet-save" style="display:none">Enregistrer</button>' +
     '</div>';
   function updateDerived(){
     var isCDD = $("#f-contract").value === "CDD";
@@ -1500,9 +1500,12 @@ function openSheet(p){
       b.classList.toggle("active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
-    var prev = document.getElementById("step-prev"), next = document.getElementById("step-next");
+    var prev = document.getElementById("step-prev"), next = document.getElementById("step-next"), save = document.getElementById("sheet-save");
     if(prev) prev.style.display = n === 1 ? "none" : "";
-    if(next) next.textContent = n === 4 ? "Enregistrer" : "Suivant ›";
+    /* Un seul bouton Enregistrer : il remplace Suivant à la dernière étape.
+       À l'étape 4, Suivant est masqué et Enregistrer apparaît ; avant, c'est l'inverse. */
+    if(next) next.style.display = n === 4 ? "none" : "";
+    if(save) save.style.display = n === 4 ? "" : "none";
     var prog = document.getElementById("step-prog");
     if(prog) prog.style.width = (n / 4 * 100) + "%";
     var lab = document.getElementById("step-label");
@@ -1515,7 +1518,6 @@ function openSheet(p){
   if(stepPrev) stepPrev.addEventListener("click", function(){ if(curStep > 1) showStep(curStep - 1); });
   if(stepNext) stepNext.addEventListener("click", function(){
     if(curStep < 4) showStep(curStep + 1);
-    else document.getElementById("sheet-save").click();
   });
   showStep(1);
   $("#sheet-backdrop").classList.add("open");
@@ -1523,7 +1525,7 @@ function openSheet(p){
 function closeSheet(){ $("#sheet-backdrop").classList.remove("open"); state.current = null; state.isNew = false; }
 $("#sheet-close").addEventListener("click", closeSheet);
 $("#sheet-backdrop").addEventListener("click", function(e){ if(e.target === this) closeSheet(); });
-$("#sheet-save").addEventListener("click", async function(){
+async function onSheetSave(){
   var st = $("#save-state");
   try{
     var r = readFormPerson();
@@ -1559,7 +1561,22 @@ $("#sheet-save").addEventListener("click", async function(){
   }catch(err){
     st.textContent = "✕ Échec : " + err.message + " Rien n'a été modifié.";
     st.className = "save-state err";
+    /* L'erreur ne doit pas rester invisible en bas de la fiche : on remonte
+       à l'étape du champ en cause et on fait défiler le message. */
+    var errStep = 1;
+    if(/CDD|Limite de 3/.test(err.message)) errStep = 2;
+    else if(/Heures|Multi-rayon/.test(err.message)) errStep = 3;
+    else if(/Mission/.test(err.message)) errStep = 4;
+    var tab = document.querySelector('#sheet-body .step-tab[data-step="' + errStep + '"]');
+    if(tab) tab.click();
+    if(st.scrollIntoView) st.scrollIntoView({block: "nearest"});
   }
+}
+/* #sheet-save est recréé à chaque ouverture de fiche (dans le step-nav) :
+   on délègue le clic sur le conteneur statique #sheet-body, sinon
+   l'écouteur posé au chargement ne retrouverait plus le bouton. */
+$("#sheet-body").addEventListener("click", function(e){
+  if(e.target && e.target.closest && e.target.closest("#sheet-save")) onSheetSave();
 });
 $("#sheet-delete").addEventListener("click", async function(){
   var p = state.current; if(!p) return;
