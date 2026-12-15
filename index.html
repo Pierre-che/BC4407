@@ -156,6 +156,19 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--labe
 .ring-label b{font-size:22px;line-height:1.1}
 .ring-label span{font-size:11px;color:var(--muted);max-width:76px;line-height:1.25}
 
+/* ---- Base contractuelle par semaine ---- */
+.base-card{text-align:left}
+.base-card .base-title{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--label);font-weight:700}
+.base-card .base-total{font-size:40px;font-weight:700;line-height:1.05;margin:6px 0 2px}
+.base-card .base-total small{font-size:17px;font-weight:600;color:var(--muted)}
+.base-card .base-sub{font-size:14px;color:var(--muted);margin:0 0 6px}
+.base-rows{list-style:none;margin:6px 0 0;padding:0}
+.base-rows li{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 2px;border-top:1px solid var(--border)}
+.base-rows .nm{flex:1;min-width:0;font-weight:600;font-size:15px}
+.base-rows .vals{flex:none;white-space:nowrap;font-size:15px;text-align:right}
+.base-rows .vals b{font-size:17px}
+.base-rows .eff{display:block;font-size:12px;color:var(--muted);font-weight:400}
+
 /* ---- Lentille Répartition RH ---- */
 .seg-toggle{display:flex;background:var(--card2);border-radius:999px;padding:4px;gap:4px}
 .seg-toggle button{
@@ -448,6 +461,13 @@ nav.tabs{
       <div class="conv num" id="ms-phrase">—</div>
       <div class="conv num" id="ms-conv">—</div>
       <div class="conv num" id="pres-line">—</div>
+    </div>
+
+    <div class="card base-card" id="base-card">
+      <div class="base-title">Base contractuelle · par semaine</div>
+      <div class="base-total num"><span id="base-total">—</span> <small>h/sem · total magasin</small></div>
+      <p class="base-sub num" id="base-sub">—</p>
+      <ul class="base-rows" id="base-rows"></ul>
     </div>
 
     <h2>Répartition RH</h2>
@@ -929,6 +949,32 @@ function renderPresence(){
   var pres = PEOPLE.filter(estPresent);
   var elx = document.getElementById("pres-line");
   if(elx) elx.textContent = pres.length + " présents · base contractuelle " + fmt(pres.reduce(function(a, p){ return a + hereHours(p); }, 0)) + " h/sem";
+  renderBase(pres);
+}
+/* Base contractuelle par semaine : total magasin + une ligne par rayon.
+   Personnes présentes (estPresent, brief) ; heures ventilées par rayon
+   (multi-rayon : chaque rayon reçoit ses heures), effectif compté une
+   seule fois sur le rayon principal ; multi-mag : heures d'ici seulement. */
+function renderBase(pres){
+  pres = pres || PEOPLE.filter(estPresent);
+  var total = pres.reduce(function(a, p){ return a + hereHours(p); }, 0);
+  var t = document.getElementById("base-total");
+  if(t) t.textContent = fmt(total);
+  var sub = document.getElementById("base-sub");
+  if(sub) sub.textContent = pres.length + (pres.length > 1 ? " personnes présentes" : " personne présente");
+  var box = document.getElementById("base-rows");
+  if(!box) return;
+  box.innerHTML = "";
+  RAYONS.forEach(function(r){
+    var h = pres.reduce(function(a, p){ return a + allocHereHours(p, r.id); }, 0);
+    var n = pres.filter(function(p){ return p.rayon === r.id; }).length;
+    var li = document.createElement("li");
+    li.innerHTML = '<span class="dot" style="background:' + r.color + '"></span>' +
+      '<span class="nm">' + r.label + '</span>' +
+      '<span class="vals num"><b>' + fmt(h) + ' h/sem</b>' +
+      '<span class="eff">' + n + (n > 1 ? " pers." : " pers.") + '</span></span>';
+    box.appendChild(li);
+  });
 }
 
 /* Budget 12 mois, exercice fév→jan. ORDER fiscal = [1..11,0] (audit §3, §6).
@@ -1154,10 +1200,10 @@ function renderLens(){
     var c = el("button", "lens-row");
     c.type = "button";
     c.setAttribute("aria-expanded", state.selectedSeg === s.id ? "true" : "false");
-    c.setAttribute("aria-label", s.label + " — " + s.people.length + " personnes, " + fmt(s.hDec) + " h en décembre, " + pct + " %");
+    c.setAttribute("aria-label", s.label + " — base contractuelle " + fmt(s.hSem) + " heures par semaine, " + s.people.length + " personnes, " + fmt(s.hDec) + " h en décembre, " + pct + " %");
     c.innerHTML = '<span class="dot" style="background:' + s.color + '"></span>' +
       '<span class="nm">' + s.label + '</span>' +
-      '<span class="vals num"><b>' + s.people.length + ' pers.</b> · ' + fmt(s.hDec) + ' h en déc. · ' + pct + ' %</span>' +
+      '<span class="vals num"><b>' + fmt(s.hSem) + ' h/sem</b><br>' + s.people.length + ' pers. · ' + fmt(s.hDec) + ' h en déc. · ' + pct + ' %</span>' +
       '<span class="chev" aria-hidden="true">›</span>';
     c.addEventListener("click", function(){
       state.selectedSeg = (state.selectedSeg === s.id) ? null : s.id;
