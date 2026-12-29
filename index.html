@@ -280,6 +280,7 @@ details.fold .body p{margin:6px 0;color:var(--muted);font-size:15px}
 .bmonth .rows b{float:right}
 .bmonth .ecart{font-size:15px;font-weight:700}
 .bmonth .ecart.ok{color:var(--green)} .bmonth .ecart.bad{color:var(--red)}
+.bmonth .rows b.ok{color:var(--green)} .bmonth .rows b.bad{color:var(--red)}
 .lock-btn{margin-left:auto;font-size:13px;font-weight:600;border:1px solid var(--border);border-radius:999px;padding:0 12px;min-height:36px;background:var(--card)}
 /* ---- Budget / Congés mensuels modifiables (total magasin, pas par employé) ---- */
 .bmonth .rows label{color:var(--muted);white-space:nowrap}
@@ -391,6 +392,7 @@ nav.tabs{
 .mini-bars .mb{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
 .mini-bars .mb i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--green)}
 .mini-bars .mb.over i{background:var(--red)}
+.mini-bars .mb.proj i{opacity:.45;outline:1px dashed var(--muted);outline-offset:-1px}
 .mini-bars .mb span{font-size:11px;color:var(--muted)}
 .hidden{display:none!important}
 </style>
@@ -531,9 +533,9 @@ nav.tabs{
   <!-- ================= BUDGET ================= -->
   <section class="view" id="view-budget" aria-label="Budget">
     <h1>Budget</h1>
-    <p class="lead">Exercice fiscal février → janvier. Écarts en heures, valeurs absolues. Mois en cours épinglé. Le budget est un plafond à ne pas dépasser : en dessous, c'est bien, au-dessus, c'est mal. Budget et congés se modifient par mois, pour tout le magasin : changez les deux valeurs sur la carte, le bouton Enregistrer apparaît, puis disparaît après enregistrement. Les mois passés sont figés, en lecture seule.</p>
+    <p class="lead">Exercice fiscal février → janvier. Écarts en heures, valeurs absolues. Mois en cours épinglé. Le budget est un plafond à ne pas dépasser : en dessous, c'est bien, au-dessus, c'est mal. Budget et congés se modifient par mois, pour tout le magasin : changez les deux valeurs sur la carte, le bouton Enregistrer apparaît, puis disparaît après enregistrement. Les mois passés sont figés, en lecture seule. Les mois pas encore entamés affichent en permanence les heures Projetées et l'écart, calculés depuis les fiches (absences et fins de contrat déjà saisies), sans rien à mettre à jour.</p>
     <div class="card bchart" id="budget-chart-card">
-      <p class="legend"><span><i style="background:#9a9a9a"></i>Budget</span><span><i style="background:#1d8a4e"></i>Réelles sous le budget</span><span><i style="background:#c92a2a"></i>Réelles au-dessus du budget</span></p>
+      <p class="legend"><span><i style="background:#9a9a9a"></i>Budget</span><span><i style="background:#1d8a4e"></i>Réelles sous le budget</span><span><i style="background:#c92a2a"></i>Réelles au-dessus du budget</span><span><i style="background:transparent;border:2px dashed #888;box-sizing:border-box"></i>Projetées (mois à venir)</span></p>
       <div id="budget-chart" role="img" aria-label="Graphique des heures réelles par rapport au budget mensuel, de février à janvier"></div>
     </div>
     <div class="grid-budget" id="budget-grid"></div>
@@ -737,6 +739,8 @@ function calcHeuresSemaine(person, mondayISO){
 var ABS_GLOBAL = 10; /* taux d'absentéisme par défaut (#abs-global), brief */
 /* Passé / futur par ORDER.indexOf, jamais par getMonth() seul (brief) */
 function isPastMonth(moisIndex){ return FISCAL_ORDER.indexOf(moisIndex) < FISCAL_ORDER.indexOf(CURRENT_MONTH); }
+/* Mois pas encore entamé : projection permanente depuis les fiches (validé Pierres 29/12/2026). */
+function isFutureMonth(moisIndex){ return !isPastMonth(moisIndex) && moisIndex !== CURRENT_MONTH; }
 /* calcHReellesMois — FONCTION UNIQUE, partagée dashboard / budget / CSV / graphiques.
    Formule du brief, adaptée : (Σ heuresMois − conges) × (1 − taux/100).
    Adaptation signalée : dans le brief, heuresMois renvoie des heures hebdomadaires
@@ -744,10 +748,14 @@ function isPastMonth(moisIndex){ return FISCAL_ORDER.indexOf(moisIndex) < FISCAL
    MENSUELLES comptées jour par jour (règle de Pierres), donc pas de × jours/7 —
    l'appliquer doublerait le total (× ~4,4). Taux = abs_perso du mois, sinon #abs-global.
    Mois verrouillé = heuresFigees ; mois en cours = réelles enregistrées. */
-function calcHReellesMois(moisIndex, absOverride){
+function calcHReellesMois(moisIndex, absOverride, projection){
   var b = BUDGETS.find(function(x){ return x.m === moisIndex; });
-  if(b && b.fige && b.heuresFigees != null) return b.heuresFigees;
-  if(b && b.reelles != null) return b.reelles;
+  /* Projection d'un mois à venir : jamais une valeur figée/enregistrée, toujours
+     recalculée depuis les fiches (absences, missions, fins de contrat, CDD au
+     prorata des jours présents via calcHeuresMois), congés total magasin déduits,
+     même taux d'absentéisme que les Réelles. */
+  if(!projection && b && b.fige && b.heuresFigees != null) return b.heuresFigees;
+  if(!projection && b && b.reelles != null) return b.reelles;
   var taux = absOverride != null ? absOverride : (b && b.absPerso != null ? b.absPerso : ABS_GLOBAL);
   var somme = PEOPLE.reduce(function(a, p){ return a + calcHeuresMois(p, moisIndex, CURRENT_YEAR_FISCAL); }, 0);
   return (somme - (b ? b.conges : 0)) * (1 - taux / 100);
@@ -1288,9 +1296,11 @@ function renderMiniBars(){
   var box = $("#mini-bars"); box.innerHTML = "";
   FISCAL_ORDER.forEach(function(m){
     var b = BUDGETS.find(function(x){return x.m===m;});
-    var reelles = (!isPastMonth(m) && m !== CURRENT_MONTH) ? null : calcHReellesMois(m);
-    var pct = reelles == null ? 0 : Math.min(reelles / b.budget * 100, 100);
-    var d = el("div", "mb" + (reelles != null && reelles > b.budget ? " over" : ""));
+    var futur = isFutureMonth(m);
+    var reelles = calcHReellesMois(m, null, futur);
+    var pct = Math.min(reelles / b.budget * 100, 100);
+    var d = el("div", "mb" + (reelles > b.budget ? " over" : "") + (futur ? " proj" : ""));
+    d.title = MONTHS[m] + (futur ? " — projetées " : " — réelles ") + fmt(reelles) + " h / budget " + fmt(b.budget) + " h";
     d.innerHTML = "<i style='height:" + Math.max(pct, 4) + "%'></i><span>" +
       MONTHS[m].slice(0,3) + ".</span>";
     box.appendChild(d);
@@ -1669,16 +1679,18 @@ $("#sheet-delete").addEventListener("click", async function(){
    Mêmes chiffres que les cartes Budget : BUDGETS + calcHReellesMois (fonction
    unique). Budget en gris, réelles en vert sous le budget (bien) et en rouge
    au-dessus (mal) — plus de bleu pour les réelles. Le budget est un plafond,
-   jamais un objectif. Mois à venir (janvier) : budget seul, pas de barre réelles. */
+   jamais un objectif. Mois pas encore entamés : barre Projetées en pointillés
+   translucides (vert sous le plafond, rouge au-dessus), toujours affichée. */
 function renderBudgetChart(){
   var box = $("#budget-chart"); if(!box) return;
   var W = 360, H = 190, base = 168, top = 8;
   var max = 0;
   var data = FISCAL_ORDER.map(function(m){
     var b = BUDGETS.find(function(x){ return x.m === m; });
-    var reelles = (!isPastMonth(m) && m !== CURRENT_MONTH) ? null : calcHReellesMois(m);
-    max = Math.max(max, b.budget, reelles == null ? 0 : reelles);
-    return {m:m, budget:b.budget, reelles:reelles};
+    var futur = isFutureMonth(m);
+    var reelles = calcHReellesMois(m, null, futur);
+    max = Math.max(max, b.budget, reelles);
+    return {m:m, budget:b.budget, reelles:reelles, futur:futur};
   });
   if(max <= 0) max = 1;
   var gw = W / 12, bw = 9;
@@ -1690,7 +1702,8 @@ function renderBudgetChart(){
     if(d.reelles != null){
       var hr = Math.max(2, Math.round((d.reelles / max) * (base - top)));
       var col = d.reelles > d.budget ? "#c92a2a" : "#1d8a4e";
-      parts.push('<rect x="' + (x + 1) + '" y="' + (base - hr) + '" width="' + bw + '" height="' + hr + '" rx="2" fill="' + col + '"><title>' + MONTHS[d.m] + ' — réelles ' + fmt(d.reelles) + ' h</title></rect>');
+      var style = d.futur ? ' fill-opacity="0.35" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="3 2"' : "";
+      parts.push('<rect x="' + (x + 1) + '" y="' + (base - hr) + '" width="' + bw + '" height="' + hr + '" rx="2" fill="' + col + '"' + style + '><title>' + MONTHS[d.m] + (d.futur ? ' — projetées ' : ' — réelles ') + fmt(d.reelles) + ' h</title></rect>');
     }
     parts.push('<text x="' + x + '" y="' + (base + 14) + '" font-size="10" fill="#888" text-anchor="middle">' + MONTHS[d.m].slice(0, 3) + '.</text>');
   });
@@ -1738,8 +1751,9 @@ function renderBudget(){
     var b = BUDGETS.find(function(x){return x.m===m;});
     var isCurrent = (m === CURRENT_MONTH);
     var past = isPastMonth(m) && m !== CURRENT_MONTH; /* mois passé : lecture seule, aucun bouton */
-    var reelles = (!isPastMonth(m) && m !== CURRENT_MONTH) ? null : calcHReellesMois(m);
-    var ecart = reelles == null ? null : round1(reelles - b.budget);
+    var futur = isFutureMonth(m);
+    var reelles = calcHReellesMois(m, null, futur);
+    var ecart = round1(reelles - b.budget);
     var card = el("div", "card bmonth");
     /* Budget et Congés modifiables : total mensuel pour tout le magasin,
        pas de congés individuels par employé (aucun champ Congés dans la fiche).
@@ -1747,14 +1761,15 @@ function renderBudget(){
     var rows = '<div class="rows">' +
       '<div><label for="b-budget-' + m + '">Budget</label><input type="number" inputmode="decimal" id="b-budget-' + m + '" data-m="' + m + '" data-f="budget" value="' + b.budget + '" min="0" step="1"' + (past ? " disabled" : "") + ' aria-label="Budget en heures, ' + MONTHS[m] + '"></div>' +
       '<div><label for="b-conges-' + m + '">Congés</label><input type="number" inputmode="decimal" id="b-conges-' + m + '" data-m="' + m + '" data-f="conges" value="' + b.conges + '" min="0" step="1"' + (past ? " disabled" : "") + ' aria-label="Congés en heures pour tout le magasin, ' + MONTHS[m] + '"></div>' +
-      '<div><span>Réelles</span><b class="num">' + (reelles == null ? "—" : fmt(reelles) + " h") + '</b></div>' +
-      '<div><span>Écart</span><b class="num ' + (ecart == null ? "" : (ecart <= 0 ? "ok" : "bad")) + '">' +
-        (ecart == null ? "—" : (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h") + '</b></div></div>';
+      '<div><span>' + (futur ? "Projetées" : "Réelles") + '</span><b class="num">' + fmt(reelles) + " h</b></div>" +
+      '<div><span>Écart</span><b class="num ' + (ecart <= 0 ? "ok" : "bad") + '">' +
+        (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h</b></div></div>" +
+      (futur ? '<div style="font-size:13px;color:var(--muted)">Projection depuis les fiches, absences et fins de contrat comprises.</div>' : "");
     var lockLabel = unlockedMonths[m] ? "Déverrouillé" : ((!isPastMonth(m) && m !== CURRENT_MONTH) ? "À venir" : (b.fige ? "Figé" : "En cours"));
     card.innerHTML = '<div class="top"><b>' + MONTHS[m] + ' ' + (m===0 ? CURRENT_YEAR_FISCAL + 1 : CURRENT_YEAR_FISCAL) + '</b>' +
       (isCurrent ? '<span class="pin">MOIS EN COURS</span>' : "") +
       '<button class="lock-btn" type="button" data-m="' + m + '">' + lockLabel + '</button></div>' + rows +
-      (ecart == null ? "" : '<div class="ecart num ' + (ecart <= 0 ? "ok" : "bad") + '">' +
+      ('<div class="ecart num ' + (ecart <= 0 ? "ok" : "bad") + '">' +
         "Écart : " + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(ecart)) + " h (" + (ecart <= 0 ? "−" : "+") + fmt(Math.abs(round1(ecart / (52 / 12)))) + " h/sem)" + '</div>') +
       (past ? "" : '<button class="save-budget-btn hidden" type="button" data-m="' + m + '">Enregistrer</button>');
     grid.appendChild(card);
